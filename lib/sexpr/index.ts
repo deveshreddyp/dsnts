@@ -58,6 +58,7 @@ export * from "./classes/DsnUnit"
 export * from "./classes/DsnVia"
 export * from "./classes/DsnWire"
 export * from "./classes/DsnWiring"
+export * from "./classes/DsnWiringVia"
 
 // SES-specific classes
 export * from "./classes/SesBaseDesign"

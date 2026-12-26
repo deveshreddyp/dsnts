@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { DsnPath, parseSpectraDsn } from "lib/sexpr"
+import { DsnPath, DsnWiringVia, parseSpectraDsn } from "lib/sexpr"
 
 test("replacing wire paths drops the old paths and keeps metadata", () => {
   const board = parseSpectraDsn(`(pcb demo
@@ -45,4 +45,60 @@ test("wiring resolution stays local to the wiring section", () => {
   expect(parsed.wiring?.resolution?.unit).toBe("mil")
   expect(parsed.wiring?.resolution?.value).toBe(100)
   expect(parsed.wiring?.otherChildren).toHaveLength(0)
+})
+
+test("placed vias keep coordinates, net and type on round trip", () => {
+  const board = parseSpectraDsn(`(pcb demo
+    (structure (via "Std Via" "Micro Via"))
+    (wiring
+      (via "Std Via" 0 -20.25 (net "Net-(C3-Pad1)") (type protect))
+      (via 7 5 9 (net 0) (type route))))`)
+
+  for (const pcb of [board, parseSpectraDsn(board.getString())]) {
+    expect(pcb.structure!.vias[0]!.padstackNames).toEqual([
+      "Std Via",
+      "Micro Via",
+    ])
+    const wiring = pcb.wiring!
+    expect(wiring.otherChildren).toHaveLength(0)
+    expect(wiring.vias).toHaveLength(2)
+    for (const via of wiring.vias) {
+      expect(via).toBeInstanceOf(DsnWiringVia)
+      expect(via.getChildren().map((c) => c.token)).toEqual(["net", "type"])
+    }
+    expect(wiring.vias[0]!.getString()).toContain('"Std Via" 0 -20.25')
+    expect(wiring.vias[0]!.getString()).toContain('(net "Net-(C3-Pad1)"')
+    expect(wiring.vias[0]!.getString()).toContain("(type protect)")
+    expect(wiring.vias[1]!.getString()).toContain('"7" 5 9')
+    expect(wiring.vias[1]!.getString()).toContain('(net "0"')
+  }
+})
+
+test("removing placed vias preserves declared vias and wires", () => {
+  const board = parseSpectraDsn(`(pcb demo (structure (via via0))
+    (wiring (via via0 3 4) (wire (path top 1 0 0 3 4))))`)
+  board.wiring!.vias = []
+
+  const updated = parseSpectraDsn(board.getString())
+  expect(updated.wiring!.getChildren().map((c) => c.token)).toEqual(["wire"])
+  expect(updated.structure!.vias[0]!.padstackNames).toEqual(["via0"])
+})
+
+test("via coordinate edits preserve complete pairs and padstack IDs", () => {
+  const via = new DsnWiringVia({
+    padstackId: "007",
+    coordinates: [1, 2, 3, 4],
+  })
+  const input = [0, -1, 5, 6]
+  via.coordinates = input
+  input.pop()
+  via.coordinates.pop()
+  const board = parseSpectraDsn(`(pcb demo (wiring ${via.getString()}))`)
+  const placed = board.wiring!.vias[0]!
+  if (!(placed instanceof DsnWiringVia)) throw new Error("Expected wiring via")
+  expect(placed.padstackId).toBe("007")
+  expect(placed.coordinates).toEqual([0, -1, 5, 6])
+  expect(() => parseSpectraDsn("(pcb demo (wiring (via via0 5)))")).toThrow(
+    /coordinate pairs/,
+  )
 })
