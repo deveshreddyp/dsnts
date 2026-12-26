@@ -102,3 +102,17 @@ test("via coordinate edits preserve complete pairs and padstack IDs", () => {
     /coordinate pairs/,
   )
 })
+
+test("a via edit survives a full board save with a KiCad parser header", () => {
+  const board = parseSpectraDsn(`(pcb demo
+    (parser (string_quote ") (space_in_quoted_tokens on)
+            (host_cad "KiCad's Pcbnew") (host_version "9.0.0"))
+    (wiring (via "Std Via" 0 1 (net GND) (type protect))))`)
+  const via = board.wiring!.vias[0]!
+  if (!(via instanceof DsnWiringVia)) throw new Error("Expected a placement")
+  via.coordinates = [12, -8.5]
+  const saved = parseSpectraDsn(board.getString())
+  expect(saved.parser).toBe("KiCad's Pcbnew")
+  expect(saved.parserSection?.hostVersion?.version).toBe("9.0.0")
+  expect(saved.wiring!.vias[0]!.getString()).toBe(via.getString())
+})
