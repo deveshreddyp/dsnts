@@ -75,3 +75,33 @@ test("a quoted reference containing spaces remains a single reference", () => {
     '(pins "Header A-1" J2-1)',
   )
 })
+
+test("a quoted pin on an unquoted component stays attached to its component", () => {
+  // X14-"D-" is the spelling used by the Issue145 smoothieboard fixture.
+  for (const pins of [
+    'R9-1 X14-"D-"',
+    'X14-"D-" R9-1',
+    'J1-"D+" J2-"D-"',
+    'J1-"01" "Header A"-"D+"',
+    'U1-D- J2-"Pin 2"',
+  ]) {
+    const input = parseSpectraSes(`(session board (was_is (pins ${pins})))`)
+    for (const session of [input, parseSpectraSes(input.getString())]) {
+      const pair = session.wasIs!.getChildren()[0]
+      if (!(pair instanceof SesPins)) throw new Error("Missing pin mapping")
+      expect(pair.pinRefs).toHaveLength(2)
+      expect(pair.getString()).toBe(`(pins ${pins})`)
+    }
+  }
+})
+
+test("bare pin names ending in minus do not consume the next reference", () => {
+  const input = "(session board (was_is (pins J1-D- J2-D-)))"
+  const session = parseSpectraSes(input)
+  expect(session.wasIs!.getChildren()[0]?.getString()).toBe(
+    "(pins J1-D- J2-D-)",
+  )
+  expect(() =>
+    parseSpectraSes("(session board (was_is (pins J1-D- J2-D- J3-D-)))"),
+  ).toThrow(/two pin references/)
+})

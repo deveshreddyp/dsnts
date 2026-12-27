@@ -15,10 +15,16 @@ export class SesPins extends DsnPins {
         throw new Error("Expected two pin references")
 
       // Separately quoted IDs, e.g. "J1"-"D+", arrive as three atoms.
+      const next = args[i + 1]
       const suffix = args[i + 2]
-      if (args[i + 1] === "-" && typeof suffix === "string") {
+      if (next === "-" && typeof suffix === "string") {
         refs.push(`${quoteSExprString(part)}-${quoteSExprString(suffix)}`)
         i += 2
+      } else if (/^[^\s"()-]+-$/.test(part) && typeof next === "string") {
+        // X14-"D-" splits into X14- and D-. A complete ref like J1-D-
+        // already has a separator and must not absorb the next pin.
+        refs.push(`${part}${quoteSExprString(next)}`)
+        i++
       } else {
         refs.push(printSExpr(part))
       }
